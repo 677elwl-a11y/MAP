@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>현장 계기 지도</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
+<style>
+:root{--ink:#17202b;--sub:#5c6773;--line:#d9dee4;--bg:#fff;--soft:#f2f4f6;--todo:#1463d8;--part:#b65c00;--done:#69737d;--fail:#cc2936;--ok:#0b7a4b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:16px/1.45 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:var(--ink);overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input{min-height:44px}
+button{background:#fff;border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer;white-space:nowrap}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #8bb8ff;outline-offset:1px}
+button.main{background:var(--todo);border-color:var(--todo);color:#fff;font-weight:600}
+button.danger{color:var(--fail)}
+input,select,textarea{border:1px solid #aab3bd;border-radius:8px;padding:0 10px;background:#fff;width:100%;min-width:0}
+textarea{padding:8px 10px;min-height:64px;resize:vertical;display:block}
+[hidden]{display:none!important}
+#app{height:100dvh;display:flex;flex-direction:column}
+header{padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));background:#fff;border-bottom:1px solid var(--line);z-index:1100;position:relative}
+.row{display:flex;gap:8px;align-items:center}
+.chips{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+.chips select{width:auto;max-width:190px;flex:none}
+.chip{flex:none;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+#results{position:absolute;left:10px;right:10px;top:calc(60px + env(safe-area-inset-top));max-height:60dvh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0003;z-index:5}
+#results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 12px;white-space:normal}
+#results p{margin:0;padding:12px}
+small,.sub{color:var(--sub);font-size:14px}
+#stage{flex:1;position:relative;min-height:0}
+#map{position:absolute;inset:0;background:#e8ebee;font:inherit}
+#tools{position:absolute;right:10px;top:10px;z-index:900;display:grid;gap:8px}
+#tools button{box-shadow:0 1px 5px #0003;padding:0 10px;font-size:14px}
+#tools button[aria-pressed=true]{background:var(--todo);color:#fff}
+.pin{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:3px solid #fff;background:var(--c);color:#fff;font-weight:700;font-size:14px;box-shadow:0 1px 5px #0007}
+.pin.sel{outline:4px solid #ffcf33}
+.bunch{white-space:nowrap;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;border:3px solid #fff;background:var(--ink);color:#fff;font-weight:700;font-size:12px;box-shadow:0 1px 6px #0007}
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px #1a73e844}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px #0003;z-index:1000;display:flex;flex-direction:column}
+.head{padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+.head h2{font-size:18px;margin:0;line-height:1.3;overflow-wrap:anywhere;flex:1}
+.body{overflow:auto;padding:12px 14px calc(16px + env(safe-area-inset-bottom));display:grid;gap:12px;align-content:start}
+.links{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.links a,.links button{display:inline-flex;align-items:center;min-height:44px;padding:0 11px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px;background:var(--soft)}
+.meter{border-top:1px solid var(--line);padding:10px 0}
+.meter .no{font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tag{font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.acts{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px}
+.ok[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700}
+.no-go[aria-pressed=true]{background:var(--fail);border-color:var(--fail);color:#fff;font-weight:700}
+.more{margin-top:8px;display:grid;gap:8px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:14px}
+dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}
+form{display:grid;gap:10px}
+label{display:grid;gap:3px;font-size:14px;color:var(--sub)}
+label input,label select{font-size:16px;color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.menu{display:grid;gap:8px}
+.menu button{text-align:left}
+#place{position:absolute;left:10px;right:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:1001;background:#fff;border-radius:12px;padding:12px;box-shadow:0 4px 20px #0004;display:grid;gap:8px}
+#cross{position:absolute;left:50%;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);z-index:950;pointer-events:none;background:linear-gradient(var(--fail),var(--fail)) center/3px 100% no-repeat,linear-gradient(var(--fail),var(--fail)) center/100% 3px no-repeat}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(128px + env(safe-area-inset-top));z-index:2000;background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 24px)}
+#toast button{background:none;color:#ffd95a;border:0;font-weight:700;padding:0 4px}
+#warn{background:#fff3cd;padding:8px 12px;font-size:14px;border-bottom:1px solid #e6cf83}
+@media(min-width:900px){.sheet{left:auto;top:0;width:420px;max-height:none;border-radius:0}#results{right:auto;width:480px}header .row{max-width:620px}#tools{right:auto;left:10px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="row">
+      <input id="q" type="search" placeholder="계기번호, 주소, 상호 검색" aria-label="검색" autocomplete="off">
+      <button id="menuBtn">메뉴</button>
+    </div>
+    <div class="chips">
+      <select id="grp" aria-label="그룹"></select>
+      <button class="chip" data-f="all"></button>
+      <button class="chip" data-f="todo"></button>
+      <button class="chip" data-f="fail"></button>
+      <button class="chip" data-f="done"></button>
+      <button class="chip" id="noPos"></button>
+    </div>
+    <div id="results" hidden></div>
+  </header>
+  <div id="warn" hidden></div>
+  <div id="stage">
+    <div id="map"></div>
+    <div id="tools">
+      <button id="layerBtn">위성</button>
+      <button id="gpsBtn" aria-pressed="false">내 위치</button>
+    </div>
+    <div id="cross" hidden></div>
+    <div id="place" hidden>
+      <div id="placeText"></div>
+      <div class="two"><button id="placeNo">취소</button><button id="placeOk" class="main">여기로 지정</button></div>
+    </div>
+    <section id="sheet" class="sheet" hidden></section>
+  </div>
+</div>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   1. 설정
+   서버를 만든 뒤 API_BASE에 주소를 넣으면 저장 위치가 서버로 바뀝니다.
+   비워 두면 이 브라우저(IndexedDB)에만 저장합니다.
+   ===================================================================== */
+const API_BASE = '';                       // 예: 'https://내서버/api'
+const START = { lat: 35.545, lng: 129.32, zoom: 11 };
+const REASONS = ['부재', '출입불가', '계기 불일치', '통신불량', '철거', '기타'];
+
+/* =====================================================================
+   2. 저장소: 화면 코드는 all / put / putMany / remove / clear 만 사용합니다.
+
+   지점(site) 1건의 형태
+   { id, branch, group, address, road, lat, lng, memo, sample, updatedAt,
+     meters: [{ no, type, name, comm, dcu, pole, contract, ms,
+                status: 'todo'|'done'|'fail', reason, note, by, at }] }
+
+   서버가 제공할 주소
+   GET    /sites        전체 목록(JSON 배열)
+   PUT    /sites/:id    1건 저장
+   POST   /sites/bulk   여러 건 저장(JSON 배열)
+   DELETE /sites/:id    1건 삭제
+   DELETE /sites        전체 삭제
+   ===================================================================== */
+class LocalStore {
+  async open() {
+    this.db = await new Promise((ok, no) => {
+      const r = indexedDB.open('ami-map', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('sites', { keyPath: 'id' });
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    });
+    navigator.storage?.persist?.().catch(() => {});
+  }
+  run(mode, fn) {
+    return new Promise((ok, no) => {
+      const t = this.db.transaction('sites', mode), q = fn(t.objectStore('sites'));
+      t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error);
+    });
+  }
+  all() { return this.run('readonly', s => s.getAll()); }
+  put(x) { return this.run('readwrite', s => s.put(x)); }
+  putMany(a) { return this.run('readwrite', s => { a.forEach(x => s.put(x)); }); }
+  remove(id) { return this.run('readwrite', s => s.delete(id)); }
+  clear() { return this.run('readwrite', s => s.clear()); }
+}
+class ApiStore {
+  constructor(base) { this.base = base.replace(/\/$/, ''); }
+  async open() {}
+  async call(method, path, body) {
+    const r = await fetch(this.base + path, { method, credentials: 'include',
+      headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    if (!r.ok) throw new Error('서버 오류 ' + r.status);
+    return method === 'GET' ? r.json() : null;
+  }
+  all() { return this.call('GET', '/sites'); }
+  put(x) { return this.call('PUT', '/sites/' + encodeURIComponent(x.id), x); }
+  putMany(a) { return this.call('POST', '/sites/bulk', a); }
+  remove(id) { return this.call('DELETE', '/sites/' + encodeURIComponent(id)); }
+  clear() { return this.call('DELETE', '/sites'); }
+}
+class MemoryStore { async open() {} async all() { return []; } async put() {} async putMany() {} async remove() {} async clear() {} }
+
+/* ===== 3. 공통 ===== */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const pref = { get(k) { try { return localStorage.getItem('ami-' + k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem('ami-' + k, v); } catch {} } };
+const LABEL = { todo: '미완료', done: '완료', fail: '불가' };
+let store, sites = new Map(), filter = 'all', group = '', current = null, placing = null, openMeter = null;
+
+let toastTimer;
+function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  if (undo) { const b = document.createElement('button'); b.textContent = '되돌리기'; b.onclick = () => { t.hidden = true; undo(); }; t.append(b); }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, undo ? 7000 : 3500);
+}
+async function save(site) {
+  site.updatedAt = new Date().toISOString(); delete site.sample;
+  try { await store.put(site); } catch (e) { toast('저장하지 못했습니다: ' + (e?.message || e)); }
+}
+const hasPos = s => Number.isFinite(s.lat) && Number.isFinite(s.lng);
+const count = (s, k) => s.meters.filter(m => m.status === k).length;
+const inGroup = s => !group || s.group === group;
+const shown = s => inGroup(s) && (filter === 'all' || s.meters.some(m => m.status === filter));
+
+/* ===== 4. 지도 ===== */
+const map = L.map('map', { zoomControl: false, maxZoom: 19 }).setView([START.lat, START.lng], START.zoom);
+L.control.zoom({ position: 'bottomright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
+const tile = (kind, ext) => L.tileLayer(`https://xdworld.vworld.kr/2d/${kind}/service/{z}/{x}/{y}.${ext}`, { minZoom: 6, maxNativeZoom: 18, maxZoom: 19, attribution: '© 공간정보 오픈플랫폼(브이월드)' });
+const base = tile('Base', 'png').addTo(map), sat = L.layerGroup([tile('Satellite', 'jpeg'), tile('Hybrid', 'png')]);
+$('#layerBtn').onclick = e => {
+  const on = map.hasLayer(sat);
+  map.removeLayer(on ? sat : base); map.addLayer(on ? base : sat); e.target.textContent = on ? '위성' : '일반';
+};
+const cluster = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 50, disableClusteringAtZoom: 18, showCoverageOnHover: false,
+  iconCreateFunction: c => L.divIcon({ className: '', iconSize: [46, 46], html: `<div class="bunch">${c.getChildCount()}곳</div>` }) }).addTo(map);
+const markers = new Map();
+function icon(s) {
+  const todo = count(s, 'todo'), fail = count(s, 'fail'), n = s.meters.length;
+  const [c, t] = !n ? ['todo', '0'] : todo === n ? ['todo', todo] : todo ? ['part', todo] : fail ? ['fail', '!'] : ['done', '✓'];
+  return L.divIcon({ className: '', iconSize: [34, 34], html: `<div class="pin${current === s.id ? ' sel' : ''}" style="--c:var(--${c})">${t}</div>` });
+}
+function makeMarker(s) {
+  const m = L.marker([s.lat, s.lng], { icon: icon(s), title: s.address, alt: s.address });
+  m.on('click', () => openSite(s.id)); markers.set(s.id, m); return m;
+}
+function drawAll() {
+  cluster.clearLayers(); markers.clear();
+  cluster.addLayers([...sites.values()].filter(s => hasPos(s) && shown(s)).map(makeMarker));
+  drawBar();
+}
+function drawOne(s) {
+  const m = markers.get(s.id), want = sites.has(s.id) && hasPos(s) && (shown(s) || current === s.id);
+  if (m && !want) { cluster.removeLayer(m); markers.delete(s.id); }
+  else if (m) { m.setLatLng([s.lat, s.lng]); m.setIcon(icon(s)); }
+  else if (want) cluster.addLayer(makeMarker(s));
+  drawBar();
+}
+function drawBar() {
+  const n = { all: 0, todo: 0, done: 0, fail: 0 }, groups = new Set(); let lost = 0;
+  for (const s of sites.values()) {
+    if (s.group) groups.add(s.group);
+    if (!inGroup(s)) continue;
+    if (!hasPos(s)) lost++;
+    for (const m of s.meters) { n.all++; n[m.status]++; }
+  }
+  if (group && !groups.has(group)) { group = ''; return drawAll(); }
+  $('#grp').innerHTML = '<option value="">전체 그룹</option>' + [...groups].sort().map(g => `<option${g === group ? ' selected' : ''}>${esc(g)}</option>`).join('');
+  document.querySelectorAll('[data-f]').forEach(b => { const f = b.dataset.f; b.textContent = `${f === 'all' ? '전체' : LABEL[f]} ${n[f].toLocaleString()}`; b.setAttribute('aria-pressed', f === filter); });
+  $('#noPos').hidden = !lost; $('#noPos').textContent = `위치 없음 ${lost}곳`;
+}
+function fit() {
+  const p = [...sites.values()].filter(s => hasPos(s) && inGroup(s)).map(s => [s.lat, s.lng]);
+  if (p.length) map.fitBounds(p, { padding: [50, 50], maxZoom: 16 });
+}
+$('#grp').onchange = e => { group = e.target.value; closeSheet(); drawAll(); fit(); };
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; closeSheet(); drawAll(); });
+
+let watch = null, me = null;
+$('#gpsBtn').onclick = e => {
+  const btn = e.target;
+  const stop = () => { navigator.geolocation?.clearWatch(watch); watch = null; me?.remove(); me = null; btn.setAttribute('aria-pressed', false); };
+  if (watch !== null) return stop();
+  if (!navigator.geolocation) return toast('이 브라우저에서는 위치를 쓸 수 없습니다.');
+  btn.setAttribute('aria-pressed', true);
+  watch = navigator.geolocation.watchPosition(p => {
+    const at = [p.coords.latitude, p.coords.longitude];
+    if (me) me.setLatLng(at);
+    else { me = L.marker(at, { interactive: false, icon: L.divIcon({ className: '', iconSize: [18, 18], html: '<div class="me"></div>' }) }).addTo(map); map.setView(at, 17); }
+  }, err => { if (me && err.code !== 1) return; stop(); toast(err.code === 1 ? '위치 권한이 꺼져 있습니다.' : '현재 위치를 찾지 못했습니다.'); }, { enableHighAccuracy: true, timeout: 15000 });
+};
+
+/* ===== 5. 검색 ===== */
+function listResults(rows, empty) {
+  const box = $('#results'); box.hidden = false;
+  box.innerHTML = rows.map(([s, m]) => `<button data-id="${esc(s.id)}" data-no="${esc(m?.no)}"><b>${esc(m ? m.no : s.address || '주소 없음')}</b> ${m ? `<span class="tag">${LABEL[m.status]}</span>` : ''}<br><small>${esc([m ? s.address : '', m ? m.name : `${s.meters.length}대`].filter(Boolean).join(' · '))}</small></button>`).join('') || `<p>${empty}</p>`;
+}
+$('#q').oninput = () => {
+  const q = $('#q').value.trim().toLowerCase(), out = [];
+  if (q.length < 2) { $('#results').hidden = true; return; }
+  outer: for (const s of sites.values()) {
+    if (`${s.address} ${s.road}`.toLowerCase().includes(q)) out.push([s, null]);
+    for (const m of s.meters) if (`${m.no} ${m.name} ${m.pole} ${m.dcu}`.toLowerCase().includes(q)) { out.push([s, m]); if (out.length >= 40) break outer; }
+    if (out.length >= 40) break;
+  }
+  listResults(out, '검색 결과가 없습니다.');
+};
+$('#q').onfocus = $('#q').oninput;
+$('#noPos').onclick = () => listResults([...sites.values()].filter(s => !hasPos(s) && inGroup(s)).slice(0, 200).map(s => [s, null]), '없음');
+$('#results').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#results').hidden = true; $('#q').blur(); go(b.dataset.id, b.dataset.no);
+};
+document.addEventListener('pointerdown', e => { if (!e.target.closest('header')) $('#results').hidden = true; });
+function go(id, no) {
+  const s = sites.get(id); if (!s) return;
+  openSite(id, no || null);
+  if (hasPos(s)) {
+    map.setView([s.lat, s.lng], Math.max(map.getZoom(), 18), { animate: false });
+    if (innerWidth < 900) map.panBy([0, $('#stage').clientHeight * .33], { animate: false });
+  }
+}
+
+/* ===== 6. 지점 화면 ===== */
+const sheet = $('#sheet');
+function closeSheet() {
+  flushMemo(); sheet.hidden = true;
+  const old = sites.get(current); current = null; openMeter = null; if (old) drawOne(old);
+}
+function openSite(id, no = null) {
+  if (placing) return;
+  flushMemo();
+  const old = sites.get(current); current = id; openMeter = no;
+  if (old && old.id !== id) drawOne(old);
+  drawOne(sites.get(id)); renderSite(); sheet.querySelector('.body').scrollTop = 0;
+  if (no) sheet.querySelector('.meter.hit')?.scrollIntoView({ block: 'center' });
+}
+function links(s) {
+  const name = encodeURIComponent(s.road || s.address || '목적지'), a = [`<a href="https://map.naver.com/p/search/${name}" target="_blank" rel="noopener">네이버지도</a>`];
+  if (hasPos(s)) a.push(`<a href="https://map.kakao.com/link/to/${name},${s.lat},${s.lng}" target="_blank" rel="noopener">카카오맵 길찾기</a>`, `<a href="tmap://route?goalname=${name}&goalx=${s.lng}&goaly=${s.lat}">티맵</a>`);
+  return a.join('');
+}
+function meterHtml(m, i) {
+  const open = openMeter === m.no, info = [['통신방식', m.comm], ['DCU-ID', m.dcu], ['계약종별', m.contract], ['전산화번호', m.pole], ['M/S', m.ms], ['처리', [m.at, m.by].filter(Boolean).join(' · ')]].filter(x => x[1]);
+  return `<div class="meter${open ? ' hit' : ''}" data-i="${i}">
+    <div><span class="no">${esc(m.no)}</span>${m.type ? `<span class="tag">${esc(m.type)}</span>` : ''}</div>
+    <div class="sub">${esc(m.name || '상호 없음')}</div>
+    <div class="acts"><button class="ok" data-a="done" aria-pressed="${m.status === 'done'}">완료</button><button class="no-go" data-a="fail" aria-pressed="${m.status === 'fail'}">불가</button><button data-a="more" aria-expanded="${open}">${open ? '접기' : '상세'}</button></div>
+    ${m.status === 'fail' ? `<div class="more"><select data-a="reason" aria-label="불가 사유"><option value="">불가 사유 선택</option>${[...new Set([...REASONS, m.reason].filter(Boolean))].map(r => `<option${r === m.reason ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></div>` : ''}
+    ${open ? `<div class="more"><dl>${info.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><input data-a="note" aria-label="특이사항" placeholder="특이사항" value="${esc(m.note)}"><button class="danger" data-a="del">이 계기 삭제</button></div>` : ''}
+  </div>`;
+}
+function renderSite(q = '') {
+  const s = sites.get(current); if (!s) return;
+  const top = sheet.querySelector('.body')?.scrollTop || 0, n = s.meters.length;
+  sheet.hidden = false;
+  sheet.innerHTML = `<div class="head">
+    <div class="row"><h2>${esc(s.address || '주소 없음')}</h2><button data-a="close">닫기</button></div>
+    ${s.road ? `<div>${esc(s.road)}</div>` : ''}
+    <div class="sub">${esc(s.group || s.branch || '그룹 없음')} · 완료 ${count(s, 'done')} / ${n}${count(s, 'fail') ? ` · 불가 ${count(s, 'fail')}` : ''}</div>
+    <div class="links">${links(s)}<button data-a="copy">주소 복사</button></div></div>
+  <div class="body">
+    <textarea id="memo" placeholder="지점 메모" aria-label="지점 메모">${esc(s.memo)}</textarea>
+    ${n ? `<div class="two"><button data-a="allDone">남은 계기 모두 완료</button><button data-a="allFail">남은 계기 모두 불가</button></div>` : ''}
+    ${n > 5 ? `<input id="mq" inputmode="numeric" placeholder="이 지점에서 계기번호 찾기 (끝 4자리 등)" aria-label="지점 안에서 계기번호 찾기" value="${esc(q)}">` : ''}
+    <div id="meters"></div>
+    <form id="addMeter"><div class="two"><input name="no" required placeholder="추가할 계기번호" aria-label="추가할 계기번호" autocomplete="off"><input name="type" placeholder="타입" aria-label="타입" autocomplete="off"></div><button>계기 추가</button></form>
+    <div class="two"><button data-a="move">${hasPos(s) ? '위치 옮기기' : '위치 지정'}</button><button data-a="edit">지점 정보 수정</button></div>
+    <button class="danger" data-a="delSite">지점 삭제</button>
+  </div>`;
+  drawMeters(q); sheet.querySelector('.body').scrollTop = top;
+}
+function drawMeters(q = '') {
+  const s = sites.get(current);
+  $('#meters').innerHTML = s.meters.map((m, i) => !q || m.no.includes(q) ? meterHtml(m, i) : '').join('') || `<p class="sub">${s.meters.length ? '맞는 계기가 없습니다.' : '등록된 계기가 없습니다.'}</p>`;
+}
+let memoTimer = null;
+function flushMemo() { if (!memoTimer) return; clearTimeout(memoTimer); memoTimer = null; const s = sites.get(current); if (s) save(s); }
+addEventListener('pagehide', flushMemo); document.addEventListener('visibilitychange', () => document.hidden && flushMemo());
+const mark = (m, st) => { m.status = st; if (st !== 'fail') m.reason = ''; m.at = st === 'todo' ? '' : stamp(); m.by = st === 'todo' ? '' : pref.get('worker'); };
+const changed = s => { save(s); renderSite($('#mq')?.value || ''); drawOne(s); };
+
+sheet.addEventListener('input', e => {
+  const s = sites.get(current); if (!s) return;
+  if (e.target.id === 'memo') s.memo = e.target.value;
+  else if (e.target.dataset.a === 'note') s.meters[e.target.closest('.meter').dataset.i].note = e.target.value;
+  else { if (e.target.id === 'mq') drawMeters(e.target.value.trim()); return; }
+  clearTimeout(memoTimer); memoTimer = setTimeout(flushMemo, 500);
+});
+sheet.addEventListener('change', e => {
+  if (e.target.dataset.a !== 'reason') return;
+  const s = sites.get(current); s.meters[e.target.closest('.meter').dataset.i].reason = e.target.value; save(s);
+});
+sheet.addEventListener('submit', e => {
+  if (e.target.id !== 'addMeter') return;
+  e.preventDefault(); const s = sites.get(current), f = new FormData(e.target), no = f.get('no').trim();
+  if (!no) return;
+  const dup = findMeter(no); if (dup) return toast(`이미 등록된 계기입니다: ${dup[0].address || '주소 없음'}`);
+  s.meters.push(newMeter({ no, type: f.get('type').trim() })); changed(s); toast('계기를 추가했습니다.');
+});
+sheet.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const a = b.dataset.a, s = sites.get(current), row = b.closest('.meter'), m = row && s?.meters[row.dataset.i];
+  if (a === 'close') return closeSheet();
+  if (!s) return;
+  if (a === 'done' || a === 'fail') { mark(m, m.status === a ? 'todo' : a); changed(s); }
+  if (a === 'more') { openMeter = openMeter === m.no ? null : m.no; drawMeters($('#mq')?.value.trim()); }
+  if (a === 'allDone' || a === 'allFail') {
+    const before = structuredClone(s.meters), left = s.meters.filter(x => x.status === 'todo');
+    if (!left.length) return toast('남은 계기가 없습니다.');
+    left.forEach(x => mark(x, a === 'allDone' ? 'done' : 'fail')); changed(s);
+    toast(`${left.length}대를 ${a === 'allDone' ? '완료' : '불가'}로 바꿨습니다.`, () => { s.meters = before; save(s); if (current === s.id) renderSite(); drawOne(s); });
+  }
+  if (a === 'copy') { try { await navigator.clipboard.writeText(s.road || s.address); toast('주소를 복사했습니다.'); } catch { toast('이 환경에서는 복사할 수 없습니다.'); } }
+  if (a === 'del' && confirm(`계기 ${m.no}을(를) 삭제할까요?`)) { s.meters.splice(row.dataset.i, 1); changed(s); }
+  if (a === 'delSite' && confirm(`이 지점과 계기 ${s.meters.length}대를 삭제할까요? 되돌릴 수 없습니다.`)) {
+    clearTimeout(memoTimer); memoTimer = null;
+    try { await store.remove(s.id); } catch (err) { return toast('삭제하지 못했습니다: ' + err.message); }
+    sites.delete(s.id); sheet.hidden = true; current = null; drawOne(s); toast('지점을 삭제했습니다.');
+  }
+  if (a === 'edit') editSite(s);
+  if (a === 'move') startPlace(`${s.address || '이 지점'}: 지도를 움직여 십자선을 맞추세요.`, p => { Object.assign(s, p); save(s); openSite(s.id); }, () => openSite(s.id), hasPos(s) ? s : null);
+});
+
+function startPlace(text, done, cancel, at) {
+  closeSheet(); placing = { done, cancel }; $('#placeText').textContent = text; $('#place').hidden = $('#cross').hidden = false;
+  if (at) map.setView([at.lat, at.lng], Math.max(18, map.getZoom()), { animate: false });
+}
+function endPlace(ok) {
+  const p = placing, c = map.getCenter(); placing = null; $('#place').hidden = $('#cross').hidden = true;
+  if (ok) p.done({ lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6) }); else p.cancel?.();
+}
+$('#placeOk').onclick = () => endPlace(true); $('#placeNo').onclick = () => endPlace(false);
+
+function editSite(s) {
+  const isNew = !sites.has(s.id), f = (k, t) => `<label>${t}<input name="${k}" value="${esc(s[k])}" autocomplete="off"></label>`;
+  sheet.hidden = false;
+  sheet.innerHTML = `<div class="head"><div class="row"><h2>${isNew ? '새 지점' : '지점 정보 수정'}</h2><button type="button" id="eNo">취소</button></div></div>
+    <div class="body"><form id="eForm">${f('address', '지번 주소')}${f('road', '도로명 주소')}${f('branch', '지사')}${f('group', '그룹')}<button class="main">저장</button></form></div>`;
+  $('#eNo').onclick = () => isNew ? closeSheet() : renderSite();
+  $('#eForm').onsubmit = e => {
+    e.preventDefault(); for (const [k, v] of new FormData(e.target)) s[k] = v.trim();
+    if (!s.address && !s.road) return toast('주소를 입력하세요.');
+    if (!s.address) { s.address = s.road; s.road = ''; }
+    sites.set(s.id, s); save(s); openSite(s.id);
+  };
+}
+
+/* ===== 7. 메뉴 ===== */
+$('#menuBtn').onclick = () => {
+  if (placing) return; closeSheet(); sheet.hidden = false;
+  sheet.innerHTML = `<div class="head"><div class="row"><h2>메뉴</h2><button data-a="close">닫기</button></div></div><div class="body menu">
+    <button class="main" data-m="import">엑셀 불러오기</button><button data-m="export">엑셀로 내보내기 (백업)</button><button data-m="form">빈 엑셀 양식 받기</button><button data-m="add">새 지점 추가</button>
+    <label>작성자 이름<input id="worker" value="${esc(pref.get('worker'))}" autocomplete="off"></label>
+    <p class="sub">${API_BASE ? '서버에 저장합니다.' : '작업 내용은 이 브라우저에만 저장됩니다. 인터넷 기록을 지우면 사라질 수 있으니 엑셀로 자주 백업하세요.'}</p>
+    <button class="danger" data-m="clear">전체 삭제</button></div>`;
+  $('#worker').oninput = e => pref.set('worker', e.target.value.trim());
+};
+sheet.addEventListener('click', async e => {
+  const k = e.target.closest('[data-m]')?.dataset.m; if (!k) return;
+  if (k === 'import') $('#file').click();
+  if (k === 'export') exportXlsx([...sites.values()], '현장지도_' + stamp().replace(/[-: ]/g, '').slice(2) + '.xlsx');
+  if (k === 'form') exportXlsx([{ branch: '예시지사', group: '예시지사_1구역', address: '예시동 1-1', road: '예시로 1', lat: 35.5384, lng: 129.3114, memo: '', meters: [newMeter({ no: '00000000001', type: '타입', name: '예시상가 101호', comm: 'LTE' })] }], '현장지도_양식.xlsx');
+  if (k === 'add') startPlace('새 지점 위치에 십자선을 맞추세요.', p => editSite({ id: uid(), branch: '', group, address: '', road: '', memo: '', meters: [], ...p }));
+  if (k === 'clear' && confirm(`지점 ${sites.size}곳을 모두 삭제할까요? 되돌릴 수 없습니다.`)) {
+    try { await store.clear(); } catch (err) { return toast('삭제하지 못했습니다: ' + err.message); }
+    pref.set('started', '1'); sites.clear(); closeSheet(); drawAll(); toast('모두 삭제했습니다.');
+  }
+});
+
+/* ===== 8. 엑셀 ===== */
+const COLS = [ // [필드, 내보낼 제목, 인식할 다른 제목...]
+  ['branch', '지사', '지사명', '사업소'], ['group', '그룹', '구역', '구분'], ['address', '지번주소', '주소', '구주소', '설치주소', '고객주소'], ['road', '도로명주소', '신주소', '도로명'],
+  ['lat', '위도', 'latitude', 'lat', 'y', 'y좌표'], ['lng', '경도', 'longitude', 'lng', 'lon', 'x', 'x좌표'],
+  ['no', '계기번호', '계기', '계량기번호', '미터번호'], ['type', '타입', '계기타입', '계기유형', '계기종류'], ['name', '상호', '공동주택명', '고객명', '건물명', '상세주소'],
+  ['comm', '통신방식', '통신타입', '통신'], ['dcu', 'DCU-ID', 'dcuid', 'dcu'], ['pole', '전산화번호', '전주번호'], ['contract', '계약종별', '계약종'], ['ms', 'M/S', 'ms'],
+  ['status', '상태', '처리상태'], ['reason', '불가사유'], ['note', '특이사항', '비고'], ['by', '작성자'], ['at', '처리일시'], ['memo', '지점메모', '메모']];
+const norm = v => String(v ?? '').toLowerCase().replace(/[\s\-_/()]/g, '');
+const newMeter = o => ({ no: '', type: '', name: '', comm: '', dcu: '', pole: '', contract: '', ms: '', status: 'todo', reason: '', note: '', by: '', at: '', ...o });
+function findMeter(no) { for (const s of sites.values()) for (const m of s.meters) if (m.no === no) return [s, m]; }
+
+function exportXlsx(list, name) {
+  const rows = [COLS.map(c => c[1])];
+  for (const s of list) for (const m of s.meters.length ? s.meters : [{}]) rows.push(COLS.map(([k]) => k === 'status' ? LABEL[m.status] || '' : ['branch', 'group', 'address', 'road', 'lat', 'lng', 'memo'].includes(k) ? s[k] ?? '' : m[k] ?? ''));
+  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = COLS.map(c => ({ wch: ['address', 'road', 'name', 'memo'].includes(c[0]) ? 26 : 14 }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '계기'); XLSX.writeFile(wb, name);
+}
+function readRows(buf, isCsv) {
+  let wb;
+  if (isCsv) {
+    let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { t = new TextDecoder('euc-kr').decode(buf); }
+    wb = XLSX.read(t, { type: 'string', raw: true });
+  } else wb = XLSX.read(buf, { type: 'array' });
+  let best = null;
+  for (const n of wb.SheetNames) {
+    const ws = wb.Sheets[n], raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true }), txt = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true });
+    raw.slice(0, 15).forEach((r, h) => {
+      const at = {}; COLS.forEach(([k, ...names]) => { for (const nm of names) { const i = r.findIndex(c => norm(c) === norm(nm)); if (i >= 0) { at[k] = i; break; } } });
+      if ('no' in at && (!best || Object.keys(at).length > Object.keys(best.at).length)) best = { at, h, raw, txt };
+    });
+  }
+  if (!best) throw new Error('"계기번호" 제목이 있는 열을 찾지 못했습니다.');
+  const { at, h, raw, txt } = best;
+  return raw.slice(h + 1).map((r, i) => {
+    const o = {};
+    for (const k in at) {
+      const v = r[at[k]], t = String(txt[h + 1 + i]?.[at[k]] ?? '').trim();
+      o[k] = k === 'lat' || k === 'lng' ? (String(v).trim() === '' ? NaN : Number(v)) : typeof v === 'number' && /e\+|#/i.test(t) ? String(v) : t;
+    }
+    return o;
+  }).filter(o => Object.values(o).some(v => v !== '' && !Number.isNaN(v)));
+}
+function merge(rows) {
+  const byNo = new Map(), bySite = new Map(), touched = new Set(), r = { add: 0, upd: 0, skip: 0 };
+  const key = o => o.address || o.road ? norm(o.branch) + '|' + norm(o.group) + '|' + norm(o.address || o.road) : Number.isFinite(o.lat) ? `@${o.lat},${o.lng}` : '';
+  for (const s of sites.values()) { bySite.set(key(s), s); s.meters.forEach(m => byNo.set(m.no, [s, m])); }
+  for (const o of rows) {
+    let { lat, lng } = o; if (lat > 100 && lng < 100) [lat, lng] = [lng, lat];
+    const pos = lat >= 32 && lat <= 39.5 && lng >= 124 && lng <= 132.5; o.lat = pos ? lat : NaN; o.lng = pos ? lng : NaN;
+    if (!o.no && !key(o)) { r.skip++; continue; }
+    let [s, m] = byNo.get(o.no) || [];
+    if (!s) {
+      s = bySite.get(key(o));
+      if (!s || !key(o)) { s = { id: uid(), branch: '', group: '', address: '', road: '', lat: null, lng: null, memo: '', meters: [] }; sites.set(s.id, s); }
+      if (key(o)) bySite.set(key(o), s);
+    }
+    for (const k of ['branch', 'group', 'address', 'road', 'memo']) if (o[k]) s[k] = o[k];
+    if (!s.address && s.road) { s.address = s.road; s.road = ''; }
+    if (pos && !hasPos(s) || pos && m) { s.lat = lat; s.lng = lng; }
+    touched.add(s);
+    if (!o.no) continue;
+    if (m) r.upd++; else { m = newMeter({ no: o.no }); s.meters.push(m); byNo.set(o.no, [s, m]); r.add++; }
+    for (const k of ['type', 'name', 'comm', 'dcu', 'pole', 'contract', 'ms', 'reason', 'note', 'by', 'at']) if (o[k]) m[k] = o[k];
+    const st = { 완료: 'done', 불가: 'fail', 미완료: 'todo' }[o.status]; if (st) m.status = st;
+  }
+  const now = new Date().toISOString(); touched.forEach(s => s.updatedAt = now);
+  return { ...r, touched: [...touched] };
+}
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const before = new Map([...sites].map(([k, v]) => [k, structuredClone(v)]));
+  try {
+    const rows = readRows(await f.arrayBuffer(), /\.csv$/i.test(f.name));
+    if (!rows.length) throw new Error('불러올 행이 없습니다.');
+    const samples = [...sites.values()].filter(s => s.sample); samples.forEach(s => sites.delete(s.id));
+    const r = merge(rows); await store.putMany(r.touched); for (const s of samples) await store.remove(s.id);
+    group = ''; filter = 'all'; closeSheet(); drawAll(); fit();
+    const lost = r.touched.filter(s => !hasPos(s)).length;
+    toast(`새 계기 ${r.add}대, 갱신 ${r.upd}대${r.skip ? `, 건너뜀 ${r.skip}행` : ''}${lost ? `, 위치 없음 ${lost}곳` : ''}`);
+  } catch (err) { sites = before; drawAll(); toast('불러오지 못했습니다: ' + err.message); }
+};
+
+/* ===== 9. 시작 ===== */
+function samples() { // 전부 지어낸 데이터
+  const areas = [['샘플지사_동구', 35.505, 129.417], ['샘플지사_북구', 35.582, 129.361], ['샘플지사_중구', 35.569, 129.333], ['샘플지사_남구', 35.544, 129.330]], out = []; let n = 1, seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  areas.forEach(([g, la, ln], a) => { for (let i = 0; i < 6; i++) {
+    const meters = Array.from({ length: i === 0 ? 8 : 1 + Math.floor(rnd() * 4) }, (_, j) => { const st = i === 1 ? 'done' : i === 2 && j === 0 ? 'done' : i === 3 ? 'fail' : 'todo';
+      return newMeter({ no: '990000' + String(n++).padStart(5, '0'), type: j % 2 ? 'B타입' : 'A타입', name: `샘플상가 ${101 + j}호`, comm: ['LTE', 'PLC', 'K-DCU', 'HPGP', 'Zigbee'][(a + i) % 5], dcu: 'SAMPLE' + (a * 10 + i), contract: '주택용', status: st, reason: st === 'fail' ? '부재' : '' }); });
+    out.push({ id: uid(), branch: '샘플지사', group: g, address: `샘플동 ${a + 1}${i}-${i + 1}`, road: `샘플로 ${a * 20 + i * 2 + 1}`, lat: +(la + (rnd() - .5) * .012).toFixed(6), lng: +(ln + (rnd() - .5) * .012).toFixed(6), memo: '', meters, sample: true, updatedAt: new Date().toISOString() });
+  } });
+  return out;
+}
+(async () => {
+  store = API_BASE ? new ApiStore(API_BASE) : new LocalStore();
+  try { await store.open(); for (const s of await store.all()) sites.set(s.id, s); }
+  catch (e) {
+    const w = $('#warn'); w.hidden = false;
+    if (API_BASE) w.textContent = '서버에 연결하지 못했습니다. 새로고침해 주세요. (' + e.message + ')';
+    else { store = new MemoryStore(); w.textContent = '이 환경에서는 저장이 안 됩니다. 창을 닫으면 작업 내용이 사라지니 엑셀로 내보내세요.'; }
+  }
+  if (!API_BASE && !sites.size && !pref.get('started')) {
+    const a = samples(); a.forEach(s => sites.set(s.id, s)); await store.putMany(a); pref.set('started', '1'); toast('연습용 샘플입니다. 엑셀을 불러오면 샘플은 사라집니다.');
+  }
+  drawAll(); fit();
+})();
+</script>
+</body>
+</html>
